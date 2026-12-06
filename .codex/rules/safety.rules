@@ -1,0 +1,217 @@
+# 承認が必要な操作
+prefix_rule(
+    pattern = [["git","git.exe"], ["add","commit","checkout","switch","branch","push","restore","reset","stash","merge","rebase"]],
+    decision = "prompt",
+    justification = "ステージ、作業ツリー、履歴、ブランチまたはリモートの変更を確認する。",
+    match = ["git add -- AGENTS.md","git.exe commit -m docs","git checkout main","git switch -c topic","git branch topic","git push origin HEAD","git restore -- example.txt","git reset --soft HEAD","git stash push","git merge topic","git rebase main"],
+    not_match = ["git status --short","git for-each-ref refs/heads"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"compose", ["up","start","stop","restart","down","run","exec"]],
+    decision = "prompt",
+    justification = "Compose の起動・停止とコンテナ内の処理を確認する。exec の既存の自動許可にも優先する。",
+    match = ["docker.exe compose up -d","docker compose stop web","docker compose down","docker compose exec web bundle exec rspec","docker compose run --rm web bin/rails db:migrate"],
+    not_match = ["docker compose ps","docker compose version"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"], ["start","stop","exec","run"]],
+    decision = "prompt",
+    justification = "Docker のコンテナ起動、停止、コンテナ内での処理を確認する。",
+    match = ["docker start example","docker.exe stop example","docker exec example true","docker run --rm example true"],
+    not_match = ["docker ps","docker compose ps"],
+)
+
+prefix_rule(
+    pattern = [["rails","bin/rails","./bin/rails"], ["db:migrate","db:migrate:up","db:migrate:down","db:migrate:redo","db:rollback","db:prepare"]],
+    decision = "prompt",
+    justification = "DB の準備や変更の前に接続先と対象を確認する。",
+    match = ["bin/rails db:migrate","rails db:rollback","rails db:prepare"],
+    not_match = ["rails db:migrate:status"],
+)
+
+prefix_rule(
+    pattern = [["bundle","bundle.bat","bundle.cmd"],"exec", ["rails","bin/rails","./bin/rails"], ["db:migrate","db:migrate:up","db:migrate:down","db:migrate:redo","db:rollback","db:prepare"]],
+    decision = "prompt",
+    justification = "Bundler 経由の DB 準備や変更の前に接続先と対象を確認する。",
+    match = ["bundle exec rails db:migrate","bundle exec rails db:prepare"],
+    not_match = ["bundle exec rspec"],
+)
+
+prefix_rule(
+    pattern = [["wsl","wsl.exe"], ["-d","--distribution","--cd","-e","--exec"]],
+    decision = "prompt",
+    justification = "WSL に渡す処理の内容と実行先を確認する。",
+    match = ["wsl.exe -d Ubuntu-24.04 --exec true","wsl --exec true"],
+    not_match = ["wsl.exe --status","wsl.exe --list"],
+)
+
+prefix_rule(
+    pattern = [["bash","bash.exe","sh","zsh"]],
+    decision = "prompt",
+    justification = "シェル呼び出しとして評価される場合は、文字列やスクリプトの処理を確認する。",
+    match = ["bash -lc true","bash ./script.sh","sh -c true","zsh -c true"],
+    not_match = ["git status --short","wsl.exe --exec bash ./script.sh"],
+)
+
+prefix_rule(
+    pattern = [["pwsh","pwsh.exe","powershell","powershell.exe"], ["-Command","-c","-File","-f","-EncodedCommand","-ec"]],
+    decision = "prompt",
+    justification = "明示的な PowerShell 呼び出しに渡すコマンドやスクリプトを確認する。",
+    match = ["pwsh -Command Get-Location","powershell.exe -File script.ps1"],
+    not_match = ["Get-Location","pwsh -Version"],
+)
+
+prefix_rule(
+    pattern = [["pwsh", "pwsh.exe", "powershell", "powershell.exe"], ["-NoProfile", "-nop", "-NoLogo", "-NonInteractive"], ["-Command", "-c", "-File", "-f", "-EncodedCommand", "-ec"]],
+    decision = "prompt",
+    justification = "起動オプションに続く PowerShell のコマンドやスクリプトを確認する。",
+    match = ["pwsh -NoProfile -Command Get-Location", "powershell.exe -NoLogo -File script.ps1"],
+    not_match = ["pwsh -NoProfile -Version", "Get-Location"],
+)
+
+# 禁止する操作
+prefix_rule(
+    pattern = [["git","git.exe"],"push", ["-f","--force","--force-with-lease"]],
+    decision = "forbidden",
+    justification = "強制 push によるリモート履歴の上書きを防ぐ。",
+    match = ["git push -f origin main","git push --force origin main","git.exe push --force-with-lease"],
+    not_match = ["git push origin HEAD","git push origin --force HEAD"],
+)
+
+prefix_rule(
+    pattern = [["git","git.exe"],"push","origin", ["-f","--force","--force-with-lease"]],
+    decision = "forbidden",
+    justification = "origin に続けて指定した強制 push を止める。",
+    match = ["git push origin --force HEAD","git push origin --force-with-lease HEAD"],
+    not_match = ["git push origin HEAD","git push origin HEAD --force"],
+)
+
+prefix_rule(
+    pattern = [["git","git.exe"],"reset","--hard"],
+    decision = "forbidden",
+    justification = "追跡済みファイルのローカル変更の消失を防ぐ。",
+    match = ["git reset --hard HEAD"],
+    not_match = ["git reset --soft HEAD"],
+)
+
+prefix_rule(
+    pattern = [["git","git.exe"],"reset", ["-q","--quiet"],"--hard"],
+    decision = "forbidden",
+    justification = "静音オプション付きの hard reset を止める。",
+    match = ["git reset --quiet --hard HEAD"],
+    not_match = ["git reset -q --soft HEAD"],
+)
+
+prefix_rule(
+    pattern = [["git","git.exe"],"clean"],
+    decision = "forbidden",
+    justification = "未追跡ファイルの消失を防ぐ。確認には git status を使う。",
+    match = ["git clean -fd","git clean -n"],
+    not_match = ["git status --untracked-files=all"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"compose","down", ["-v","--volumes"]],
+    decision = "forbidden",
+    justification = "Compose の停止時にボリュームが削除される操作を止める。",
+    match = ["docker compose down -v","docker.exe compose down --volumes"],
+    not_match = ["docker compose down","docker compose down --remove-orphans -v"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"compose","down","--remove-orphans", ["-v","--volumes"]],
+    decision = "forbidden",
+    justification = "孤立コンテナを削除する指定と併用したボリューム削除を止める。",
+    match = ["docker compose down --remove-orphans -v"],
+    not_match = ["docker compose down --remove-orphans"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"volume", ["rm","prune"]],
+    decision = "forbidden",
+    justification = "Docker ボリュームの削除を止める。",
+    match = ["docker volume rm example","docker.exe volume prune"],
+    not_match = ["docker volume ls"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"system","prune"],
+    decision = "forbidden",
+    justification = "共有 Docker 環境の一括削除を止める。",
+    match = ["docker system prune"],
+    not_match = ["docker system df"],
+)
+
+prefix_rule(
+    pattern = [["rails","bin/rails","./bin/rails"], ["db:reset","db:drop","db:drop:all","db:migrate:reset"]],
+    decision = "forbidden",
+    justification = "DB の削除または作り直しを止める。",
+    match = ["rails db:reset","bin/rails db:drop"],
+    not_match = ["bin/rails db:migrate"],
+)
+
+prefix_rule(
+    pattern = [["bundle","bundle.bat","bundle.cmd"],"exec", ["rails","bin/rails","./bin/rails"], ["db:reset","db:drop","db:drop:all","db:migrate:reset"]],
+    decision = "forbidden",
+    justification = "Bundler 経由の DB 削除または作り直しを止める。",
+    match = ["bundle exec rails db:drop"],
+    not_match = ["bundle exec rails db:migrate"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"compose", ["exec","run"],"web", ["rails","bin/rails","./bin/rails"], ["db:reset","db:drop","db:drop:all","db:migrate:reset"]],
+    decision = "forbidden",
+    justification = "web の直接指定で DB を削除する操作を止める。",
+    match = ["docker compose exec web bin/rails db:reset"],
+    not_match = ["docker compose exec web bin/rails db:migrate"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"compose", ["exec","run"], ["-T","--rm"],"web", ["rails","bin/rails","./bin/rails"], ["db:reset","db:drop","db:drop:all","db:migrate:reset"]],
+    decision = "forbidden",
+    justification = "よく使う実行オプションを伴う DB 削除を止める。",
+    match = ["docker compose exec -T web bin/rails db:drop","docker compose run --rm web bin/rails db:reset"],
+    not_match = ["docker compose exec -T web bin/rails db:migrate"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"compose", ["exec","run"],"web", ["bundle","bundle.bat","bundle.cmd"],"exec", ["rails","bin/rails","./bin/rails"], ["db:reset","db:drop","db:drop:all","db:migrate:reset"]],
+    decision = "forbidden",
+    justification = "web の Bundler 経由で DB を削除する操作を止める。",
+    match = ["docker compose exec web bundle exec rails db:drop"],
+    not_match = ["docker compose exec web bundle exec rspec"],
+)
+
+prefix_rule(
+    pattern = [["docker","docker.exe"],"compose", ["exec","run"], ["-T","--rm"],"web", ["bundle","bundle.bat","bundle.cmd"],"exec", ["rails","bin/rails","./bin/rails"], ["db:reset","db:drop","db:drop:all","db:migrate:reset"]],
+    decision = "forbidden",
+    justification = "実行オプション付きの Bundler 経由の DB 削除を止める。",
+    match = ["docker compose exec -T web bundle exec rails db:reset"],
+    not_match = ["docker compose run --rm web bundle exec rspec"],
+)
+
+prefix_rule(
+    pattern = [["sudo","sudo.exe"]],
+    decision = "forbidden",
+    justification = "ユーザー権限の昇格を止める。",
+    match = ["sudo -n true","sudo.exe run whoami"],
+    not_match = ["id -u","wsl.exe --status"],
+)
+
+prefix_rule(
+    pattern = [["rm","rm.exe"], ["-r","-R","-rf","-fr","-Rf","-fR","--recursive"]],
+    decision = "forbidden",
+    justification = "代表的な再帰削除を止める。",
+    match = ["rm -rf tmp/example","rm --recursive tmp/example"],
+    not_match = ["rm tmp/example.txt"],
+)
+
+prefix_rule(
+    pattern = [["Remove-Item","remove-item","rm","ri","rmdir","del","erase","rd"],"-Recurse"],
+    decision = "forbidden",
+    justification = "PowerShell の直接指定での再帰削除を止める。",
+    match = ["Remove-Item -Recurse tmp/example","ri -Recurse tmp/example"],
+    not_match = ["Remove-Item -LiteralPath tmp/example.txt"],
+)
