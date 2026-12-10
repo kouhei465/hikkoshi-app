@@ -1,0 +1,9 @@
+approval_policy = "on-request"
+approvals_reviewer = "user"
+default_permissions = "hikkoshi-workspace"
+
+[permissions.hikkoshi-workspace]
+extends = ":workspace"
+
+[permissions.hikkoshi-workspace.network]
+enabled = false
