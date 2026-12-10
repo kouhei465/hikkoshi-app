@@ -9,7 +9,7 @@
 
 ## 2. 技術スタックと参照先
 
-- Ruby 3.4.8 / Rails 8.1.4 / PostgreSQL。
+- Ruby 3.4.13 / Rails 8.1.4 / PostgreSQL。
 - Sorcery / Google OAuth、Turbo / Stimulus / Bootstrap 5 / Chart.js。
 - Node.js 20系 / Yarn 1系 / esbuild、Google Routes API、Action Mailer / Resend。
 - Docker Compose（開発環境、サービス名 `web` と `db`）、Render（本番環境）。
